@@ -1,0 +1,43 @@
+{
+  "name": "teamrefine-crm",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TeamRefine CRM & Client Portal",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @teamrefine/shared",
+    "dev:server": "npm run build:shared && npm run dev -w @teamrefine/server",
+    "dev:web": "npm run build:shared && npm run dev -w @teamrefine/web",
+    "dev": "npm run build:shared && concurrently -k -n server,web -c blue,magenta \"npm run dev -w @teamrefine/server\" \"npm run dev -w @teamrefine/web\"",
+    "build": "npm run build:shared && npm run build -w @teamrefine/server && npm run build -w @teamrefine/web",
+    "start": "npm run build:shared && npm run start -w @teamrefine/server",
+    "seed": "npm run build:shared && npm run seed -w @teamrefine/server",
+    "seed:clear": "npm run build:shared && npm run seed:clear -w @teamrefine/server",
+    "clean": "npm run build:shared && npm run clean -w @teamrefine/server",
+    "clean:all": "npm run build:shared && npm run clean:all -w @teamrefine/server",
+    "backup": "npm run build:shared && npm run backup -w @teamrefine/server --",
+    "restore": "npm run build:shared && npm run restore -w @teamrefine/server --",
+    "migrate": "npm run build:shared && npm run migrate -w @teamrefine/server --",
+    "typecheck": "npm run typecheck -w @teamrefine/shared && npm run typecheck -w @teamrefine/server && npm run typecheck -w @teamrefine/web",
+    "lint": "npm run lint -w @teamrefine/server && npm run lint -w @teamrefine/web",
+    "test": "npm run test -w @teamrefine/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@rollup/wasm-node": "^4.68.7",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.26",
+    "globals": "^15.15.0",
+    "puppeteer-core": "^25.18.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.73.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,325 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { ENQUIRY_TYPES } from '@/types'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import {
+  AlertCircle, CheckCircle2, Mail, Moon, Phone, Send, ShieldCheck, Sun,
+} from 'lucide-react'
+import { api, getErrorMessage } from '@/lib/api'
+import { useTheme } from '@/context/ThemeContext'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
+
+type OtpChannel = 'email' | 'phone'
+
+interface EnquiryConfig {
+  label?: string
+  description?: string
+  enquiryType?: string
+  companyName?: string
+  enquiryTypes?: string[]
+  otpTtlMinutes?: number
+  emailDelivery?: boolean
+  whatsappDelivery?: boolean
+}
+
+interface OtpResult {
+  channel: OtpChannel
+  contact: string
+  expiresAt?: string
+  delivered?: boolean
+}
+
+interface VerifyResult {
+  channel: OtpChannel
+  verificationToken: string
+  expiresAt?: string
+}
+
+interface SubmitResult {
+  id: string
+  leadId: string
+}
+
+export function EnquiryFormPage() {
+  const { token = '' } = useParams()
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
+  const [company, setCompany] = useState('')
+  const [enquiryType, setEnquiryType] = useState<string>(ENQUIRY_TYPES[0])
+  const [serviceType, setServiceType] = useState('')
+  const [preferredDate, setPreferredDate] = useState('')
+  const [preferredTime, setPreferredTime] = useState('')
+  const [message, setMessage] = useState('')
+  const [budgetRange, setBudgetRange] = useState('')
+  const [emailContact, setEmailContact] = useState('')
+  const [phoneContact, setPhoneContact] = useState('')
+  const [emailCode, setEmailCode] = useState('')
+  const [phoneCode, setPhoneCode] = useState('')
+  const [emailVerificationToken, setEmailVerificationToken] = useState('')
+  const [phoneVerificationToken, setPhoneVerificationToken] = useState('')
+  const [emailResendAt, setEmailResendAt] = useState(0)
+  const [phoneResendAt, setPhoneResendAt] = useState(0)
+  const [emailDeliveryMessage, setEmailDeliveryMessage] = useState('')
+  const [phoneDeliveryMessage, setPhoneDeliveryMessage] = useState('')
+  const [now, setNow] = useState(Date.now())
+  const [submitted, setSubmitted] = useState<SubmitResult | null>(null)
+
+  const emailResendIn = Math.max(0, Math.ceil((emailResendAt - now) / 1000))
+  const phoneResendIn = Math.max(0, Math.ceil((phoneResendAt - now) / 1000))
+  const hasResendCooldown = emailResendIn > 0 || phoneResendIn > 0
+
+  useEffect(() => {
+    if (!hasResendCooldown) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [hasResendCooldown])
+
+  const configQuery = useQuery({
+    queryKey: ['enquiry-config', token],
+    queryFn: () => api.get<EnquiryConfig>(`/enquiry/${token}`, undefined, { skipAuthRedirect: true }),
+    enabled: Boolean(token),
+    retry: false,
+  })
+
+  useEffect(() => {
+    const type = configQuery.data?.enquiryType
+    if (type && ENQUIRY_TYPES.includes(type as (typeof ENQUIRY_TYPES)[number])) setEnquiryType(type)
+  }, [configQuery.data?.enquiryType])
+
+  const sendOtp = useMutation({
+    mutationFn: ({ channel, contact }: { channel: OtpChannel; contact: string }) =>
+      api.post<OtpResult>(
+        `/enquiry/${token}/otp/send`,
+        channel === 'email' ? { channel, email: contact } : { channel, phone: contact },
+        { skipAuthRedirect: true },
+      ),
+    onSuccess: (result) => {
+      const deliveryMessage = `Code delivered by ${result.channel === 'email' ? 'email' : 'WhatsApp'}.`
+      const resendAt = Date.now() + 60_000
+      if (result.channel === 'email') {
+        setEmailContact(result.contact)
+        setEmailCode('')
+        setEmailDeliveryMessage(deliveryMessage)
+        setEmailResendAt(resendAt)
+      } else {
+        setPhoneContact(result.contact)
+        setPhoneCode('')
+        setPhoneDeliveryMessage(deliveryMessage)
+        setPhoneResendAt(resendAt)
+      }
+      setNow(Date.now())
+      toast.success(result.channel === 'email' ? 'Code sent to your email' : 'Code sent to your phone on WhatsApp')
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const verifyOtp = useMutation({
+    mutationFn: ({ channel, contact, code }: { channel: OtpChannel; contact: string; code: string }) =>
+      api.post<VerifyResult>(
+        `/enquiry/${token}/otp/verify`,
+        channel === 'email' ? { channel, email: contact, code } : { channel, phone: contact, code },
+        { skipAuthRedirect: true },
+      ),
+    onSuccess: (result) => {
+      if (result.channel === 'email') {
+        setEmailVerificationToken(result.verificationToken)
+        setEmailDeliveryMessage('')
+      } else {
+        setPhoneVerificationToken(result.verificationToken)
+        setPhoneDeliveryMessage('')
+      }
+      toast.success(`${result.channel === 'email' ? 'Email' : 'Phone'} verified`)
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const submitEnquiry = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      api.post<SubmitResult>(`/enquiry/${token}/submit`, payload, { skipAuthRedirect: true }),
+    onSuccess: (result) => {
+      setSubmitted(result)
+      toast.success('Thank you. Your enquiry has been submitted.')
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  })
+
+  const config = configQuery.data
+  const emailSending = sendOtp.isPending && sendOtp.variables?.channel === 'email'
+  const phoneSending = sendOtp.isPending && sendOtp.variables?.channel === 'phone'
+  const emailVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'email'
+  const phoneVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'phone'
+  const enquiryTypes = config?.enquiryTypes?.length ? config.enquiryTypes : [...ENQUIRY_TYPES]
+  const verified = Boolean(emailVerificationToken && phoneVerificationToken)
+  const progress = submitted ? 100 : verified ? 75 : emailVerificationToken || phoneVerificationToken ? 50 : 25
+
+  const submit = () => {
+    submitEnquiry.mutate({
+      fullName,
+      email: emailContact,
+      phone: phoneContact,
+      company: company || undefined,
+      enquiryType,
+      serviceType: serviceType || undefined,
+      preferredDate: preferredDate || undefined,
+      preferredTime: preferredTime || undefined,
+      message: message || undefined,
+      budgetRange: budgetRange || undefined,
+      emailVerificationToken,
+      phoneVerificationToken,
+    })
+  }
+
+  if (configQuery.isLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+        <Card className="w-full max-w-xl"><CardContent className="space-y-3 p-8"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /></CardContent></Card>
+      </main>
+    )
+  }
+
+  if (configQuery.isError || !config) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+        <Card className="w-full max-w-xl">
+          <CardHeader className="text-center">
+            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive"><AlertCircle className="h-6 w-6" /></div>
+            <CardTitle>Enquiry link unavailable</CardTitle>
+            <CardDescription>{getErrorMessage(configQuery.error)}</CardDescription>
+          </CardHeader>
+        </Card>
+      </main>
+    )
+  }
+
+  return (
+    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50 px-4 py-8 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Send className="h-5 w-5" /></div>
+            <div>
+              <p className="text-sm font-semibold">{config.companyName || 'TeamRefine Solutions'}</p>
+              <p className="text-xs text-muted-foreground">{config.label || 'Project enquiry'}</p>
+            </div>
+          </div>
+          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
+            {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </Button>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{config.enquiryType || 'Tell us about your requirement'}</CardTitle>
+            <CardDescription>{config.description || 'We will review your enquiry and get back to you shortly.'}</CardDescription>
+            <Progress value={progress} className="mt-2" />
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {submitted ? (
+              <div className="space-y-4 py-6 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-7 w-7" /></div>
+                <div>
+                  <h2 className="text-lg font-semibold">Enquiry submitted</h2>
+                  <p className="text-sm text-muted-foreground">Reference: {submitted.leadId}</p>
+                </div>
+                <p className="mx-auto max-w-md text-sm text-muted-foreground">Thank you for contacting {config.companyName || 'TeamRefine Solutions'}. Our team has received your enquiry.</p>
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2"><Label htmlFor="fullName">Full name</Label><Input id="fullName" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name" /></div>
+                  <div className="space-y-2"><Label htmlFor="company">Company (optional)</Label><Input id="company" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Company name" /></div>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email address</Label>
+                    {config?.emailDelivery === false ? <p className="text-xs text-amber-600">Email delivery is not configured. Ask the link owner to configure Gmail or another mail provider.</p> : null}
+                    <div className="flex gap-2">
+                      <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={Boolean(emailContact)} placeholder="you@example.com" />
+                      <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'email', contact: email })} disabled={!email || Boolean(emailContact) || emailSending || config?.emailDelivery === false}><Mail className="mr-2 h-4 w-4" />{emailSending ? 'Sending...' : 'Verify'}</Button>
+                    </div>
+                    {emailContact && !emailVerificationToken ? (
+                      <div className="space-y-2 rounded-lg border border-emerald-500/60 bg-emerald-50 p-3 dark:bg-emerald-950/30">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Enter the code sent to {emailContact}</p>
+                          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => sendOtp.mutate({ channel: 'email', contact: emailContact })} disabled={emailResendIn > 0 || emailSending}>
+                            {emailResendIn > 0 ? `Resend in ${emailResendIn}s` : emailSending ? 'Sending...' : 'Resend code'}
+                          </Button>
+                        </div>
+                        <p className="text-xs text-emerald-700 dark:text-emerald-300">{emailDeliveryMessage}</p>
+                        <div className="flex gap-2">
+                          <Input id="emailCode" inputMode="numeric" maxLength={6} value={emailCode} onChange={(event) => setEmailCode(event.target.value)} placeholder="6-digit code" className="border-emerald-500 focus-visible:ring-emerald-500" />
+                          <Button type="button" onClick={() => verifyOtp.mutate({ channel: 'email', contact: emailContact, code: emailCode })} disabled={emailCode.length < 6 || emailVerifying}>{emailVerifying ? 'Confirming...' : 'Confirm'}</Button>
+                        </div>
+                      </div>
+                    ) : emailVerificationToken ? (
+                      <p className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" />Email verified</p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="phone">Phone number</Label>
+                    {config?.whatsappDelivery === false ? <p className="text-xs text-amber-600">WhatsApp delivery is not configured. Ask the link owner to enable Meta Cloud API.</p> : null}
+                    <div className="flex gap-2">
+                      <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} disabled={Boolean(phoneContact)} placeholder="+91 98765 43210" />
+                      <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'phone', contact: phone })} disabled={!phone || Boolean(phoneContact) || phoneSending || config?.whatsappDelivery === false}><Phone className="mr-2 h-4 w-4" />{phoneSending ? 'Sending...' : 'Verify'}</Button>
+                    </div>
+                    {phoneContact && !phoneVerificationToken ? (
+                      <div className="space-y-2 rounded-lg border border-emerald-500/60 bg-emerald-50 p-3 dark:bg-emerald-950/30">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Enter the code sent on WhatsApp to {phoneContact}</p>
+                          <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => sendOtp.mutate({ channel: 'phone', contact: phoneContact })} disabled={phoneResendIn > 0 || phoneSending}>
+                            {phoneResendIn > 0 ? `Resend in ${phoneResendIn}s` : phoneSending ? 'Sending...' : 'Resend code'}
+                          </Button>
+                        </div>
+                        <p className="text-xs text-emerald-700 dark:text-emerald-300">{phoneDeliveryMessage}</p>
+                        <div className="flex gap-2">
+                          <Input id="phoneCode" inputMode="numeric" maxLength={6} value={phoneCode} onChange={(event) => setPhoneCode(event.target.value)} placeholder="6-digit code" className="border-emerald-500 focus-visible:ring-emerald-500" />
+                          <Button type="button" onClick={() => verifyOtp.mutate({ channel: 'phone', contact: phoneContact, code: phoneCode })} disabled={phoneCode.length < 6 || phoneVerifying}>{phoneVerifying ? 'Confirming...' : 'Confirm'}</Button>
+                        </div>
+                      </div>
+                    ) : phoneVerificationToken ? (
+                      <p className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" />Phone verified</p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Enquiry type</Label>
+                    {config.enquiryType ? (
+                      <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">{config.enquiryType}</div>
+                    ) : (
+                      <Select value={enquiryType} onValueChange={setEnquiryType}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{enquiryTypes.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                  <div className="space-y-2"><Label htmlFor="serviceType">Service of interest (optional)</Label><Input id="serviceType" value={serviceType} onChange={(event) => setServiceType(event.target.value)} placeholder="e.g. Web development" /></div>
+                  <div className="space-y-2"><Label htmlFor="preferredDate">Preferred date (optional)</Label><Input id="preferredDate" type="date" value={preferredDate} onChange={(event) => setPreferredDate(event.target.value)} /></div>
+                  <div className="space-y-2"><Label htmlFor="preferredTime">Preferred time (optional)</Label><Input id="preferredTime" type="time" value={preferredTime} onChange={(event) => setPreferredTime(event.target.value)} /></div>
+                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="budgetRange">Budget range (optional)</Label><Input id="budgetRange" value={budgetRange} onChange={(event) => setBudgetRange(event.target.value)} placeholder="e.g. ₹1,00,000 – ₹2,00,000" /></div>
+                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="message">Message (optional)</Label><Textarea id="message" value={message} onChange={(event) => setMessage(event.target.value)} rows={4} placeholder="Tell us a little more about your project" /></div>
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />Both email and phone are verified before submission.</p>
+                  <Button onClick={submit} disabled={!verified || !fullName || submitEnquiry.isPending} size="lg">
+                    <Send className="mr-2 h-4 w-4" />{submitEnquiry.isPending ? 'Submitting...' : 'Submit enquiry'}
+                  </Button>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+  )
+}
