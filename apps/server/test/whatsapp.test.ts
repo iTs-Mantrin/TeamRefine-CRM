@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { envSchema } from '../src/config/envSchema';
 import {
+  buildWhatsAppTemplateRequest,
   buildWhatsAppTextRequest,
   createWhatsAppClient,
   isWhatsappConfigured,
@@ -40,6 +41,34 @@ test('normalizes Indian and international recipients safely', () => {
   assert.equal(normalizeWhatsappRecipient('+44 7700 900123'), '447700900123');
   assert.equal(normalizeWhatsappRecipient('0091-98765-43210'), '919876543210');
   assert.throws(() => normalizeWhatsappRecipient('12345'));
+});
+
+test('builds a Meta template request with the OTP code and optional button', () => {
+  const bodyOnly = buildWhatsAppTemplateRequest('+91 77018 73425', '123456', config(), {
+    name: 'otp_auth',
+    language: 'en_US',
+    includeButton: false,
+  });
+  assert.deepEqual(bodyOnly, {
+    messaging_product: 'whatsapp',
+    to: '917701873425',
+    type: 'template',
+    template: {
+      name: 'otp_auth',
+      language: { code: 'en_US' },
+      components: [{ type: 'body', parameters: [{ type: 'text', text: '123456' }] }],
+    },
+  });
+
+  const withButton = buildWhatsAppTemplateRequest('7701873425', '654321', config(), {
+    name: 'otp_auth',
+    language: 'en_US',
+    includeButton: true,
+  });
+  assert.deepEqual(withButton.template.components, [
+    { type: 'body', parameters: [{ type: 'text', text: '654321' }] },
+    { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: '654321' }] },
+  ]);
 });
 
 test('posts the OTP text body to Meta and returns the message id', async () => {
@@ -158,6 +187,8 @@ test('sends the WhatsApp OTP body and never returns a dev code when delivery fai
       bodies.push(body);
       return { delivered: false };
     },
+    whatsappOtpTemplate: () => null,
+    sendWhatsAppTemplateOtp: async () => ({ delivered: false }),
   });
 
   assert.deepEqual(result, { delivered: false });
@@ -171,7 +202,38 @@ test('returns delivered when Meta accepts the OTP', async () => {
     sendMail: async () => false,
     whatsappConfigured: () => true,
     sendWhatsAppOtp: async () => ({ delivered: true, messageId: 'wamid.ok' }),
+    whatsappOtpTemplate: () => null,
+    sendWhatsAppTemplateOtp: async () => ({ delivered: false }),
   });
 
   assert.deepEqual(result, { delivered: true });
+});
+
+test('sends the OTP through the WhatsApp template when one is configured', async () => {
+  const template = { name: 'otp_auth', language: 'en_US', includeButton: true };
+  let capturedContact = '';
+  let capturedCode = '';
+  let textSent = false;
+
+  const result = await deliverOtp('phone', '9876543210', '123456', 'Acme', {
+    emailConfigured: () => false,
+    sendMail: async () => false,
+    whatsappConfigured: () => true,
+    sendWhatsAppOtp: async () => {
+      textSent = true;
+      return { delivered: true };
+    },
+    whatsappOtpTemplate: () => template,
+    sendWhatsAppTemplateOtp: async (recipient, code, tpl) => {
+      capturedContact = recipient;
+      capturedCode = code;
+      assert.deepEqual(tpl, template);
+      return { delivered: true, messageId: 'wamid.tpl' };
+    },
+  });
+
+  assert.deepEqual(result, { delivered: true });
+  assert.equal(capturedContact, '9876543210');
+  assert.equal(capturedCode, '123456');
+  assert.equal(textSent, false);
 });

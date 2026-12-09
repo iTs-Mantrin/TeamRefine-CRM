@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { OtpChannel } from '@teamrefine/shared';
 import { env, isProduction } from '../config/env';
 import { emailConfigured, sendMail } from './email';
-import { sendWhatsAppOtp, whatsappConfigured } from './whatsapp';
+import { sendWhatsAppOtp, sendWhatsAppTemplateOtp, whatsappConfigured, whatsappOtpTemplateFromEnv, type WhatsAppOtpTemplate } from './whatsapp';
 
 export function normalizeOtpContact(channel: OtpChannel, contact: string): string {
   const value = contact.trim();
@@ -86,6 +86,8 @@ interface OtpDeliveryDeps {
   sendMail: typeof sendMail;
   whatsappConfigured: () => boolean;
   sendWhatsAppOtp: typeof sendWhatsAppOtp;
+  whatsappOtpTemplate: () => WhatsAppOtpTemplate | null;
+  sendWhatsAppTemplateOtp: typeof sendWhatsAppTemplateOtp;
 }
 
 const defaultOtpDeliveryDeps: OtpDeliveryDeps = {
@@ -93,6 +95,8 @@ const defaultOtpDeliveryDeps: OtpDeliveryDeps = {
   sendMail,
   whatsappConfigured,
   sendWhatsAppOtp,
+  whatsappOtpTemplate: whatsappOtpTemplateFromEnv,
+  sendWhatsAppTemplateOtp,
 };
 
 export async function deliverOtp(
@@ -100,14 +104,15 @@ export async function deliverOtp(
   contact: string,
   code: string,
   companyName: string,
-  deps: OtpDeliveryDeps = defaultOtpDeliveryDeps,
+  deps: Partial<OtpDeliveryDeps> = {},
 ): Promise<{ delivered: boolean }> {
+  const resolved: OtpDeliveryDeps = { ...defaultOtpDeliveryDeps, ...deps };
   const message = `Your ${companyName} verification code is ${code}. It expires in ${env.OTP_TTL_MINUTES} minutes. Do not share this code with anyone.`;
 
   if (channel === 'email') {
-    if (!deps.emailConfigured()) return { delivered: false };
+    if (!resolved.emailConfigured()) return { delivered: false };
     return {
-      delivered: await deps.sendMail({
+      delivered: await resolved.sendMail({
         to: contact,
         subject: `Your ${companyName} verification code`,
         text: message,
@@ -115,6 +120,12 @@ export async function deliverOtp(
     };
   }
 
-  if (!deps.whatsappConfigured()) return { delivered: false };
-  return { delivered: (await deps.sendWhatsAppOtp(contact, message)).delivered };
+  if (!resolved.whatsappConfigured()) return { delivered: false };
+
+  const template = resolved.whatsappOtpTemplate();
+  if (template) {
+    return { delivered: (await resolved.sendWhatsAppTemplateOtp(contact, code, template)).delivered };
+  }
+
+  return { delivered: (await resolved.sendWhatsAppOtp(contact, message)).delivered };
 }

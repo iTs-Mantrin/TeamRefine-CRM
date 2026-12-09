@@ -33,6 +33,25 @@ No schema migration step is needed; Mongoose creates indexes at startup/first us
 
 Railway/VPS follow the same commands. On a VPS, terminate TLS with nginx/Caddy and proxy `/api` to the Node process. Never expose MongoDB directly.
 
+### Email delivery on Render
+
+Render **free web services block outbound SMTP on ports 25, 465 and 587** (port 25 is blocked on every plan). A Gmail/SMTP setup therefore hangs and times out in production even though it works locally. Enable OTP email in one of two ways:
+
+- Use an HTTPS email provider: set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and a verified `EMAIL_FROM`. Resend sends over port 443, which is not blocked.
+- Or run on a paid instance type, which allows SMTP on ports `465`/`587` (never `25`).
+
+`services/email.ts` uses short connection/socket timeouts so a blocked SMTP port fails in seconds instead of hanging for ~2 minutes.
+
+### WhatsApp OTP delivery
+
+Meta only delivers free-form text messages inside an open 24-hour customer-service window. To reliably deliver OTPs to new visitors, create an **Authentication** (or utility) message template with the code as a body parameter in WhatsApp Business Manager, then set:
+
+- `WHATSAPP_OTP_TEMPLATE` — the approved template name
+- `WHATSAPP_OTP_TEMPLATE_LANG` — the template language code (for example `en_US`)
+- `WHATSAPP_OTP_TEMPLATE_BUTTON` — `true` if the template has a "Copy code" / URL button that also needs the code parameter
+
+When `WHATSAPP_OTP_TEMPLATE` is set the app sends a template message; otherwise it falls back to a plain-text message.
+
 ### Production environment checklist
 
 | Variable | Example |

@@ -133,7 +133,7 @@ enquiryRouter.post('/:token/otp/send', validate(sendOtpSchema), asyncHandler(asy
   const setting = await Setting.findOne({ key: 'main' }).lean();
   const result = await deliverOtp(data.channel, contact, code, setting?.companyName || 'TeamRefine Solutions');
   if (!result.delivered) {
-    throw ApiError.internal(`${data.channel === 'email' ? 'Email' : 'WhatsApp'} delivery is not available. Please contact the link owner.`);
+    throw ApiError.serviceUnavailable(`${data.channel === 'email' ? 'Email' : 'WhatsApp'} delivery is currently unavailable. Please contact the link owner.`);
   }
 
   await EnquiryVerification.create({

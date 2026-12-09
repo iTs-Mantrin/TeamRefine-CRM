@@ -15,6 +15,12 @@ export interface WhatsAppSendResult {
   messageId?: string;
 }
 
+export interface WhatsAppOtpTemplate {
+  name: string;
+  language: string;
+  includeButton: boolean;
+}
+
 type WhatsAppLogger = Pick<typeof logger, 'warn' | 'error'>;
 
 interface WhatsAppClientDeps {
@@ -22,7 +28,7 @@ interface WhatsAppClientDeps {
   logger?: WhatsAppLogger;
 }
 
-interface WhatsAppRequest {
+interface WhatsAppTextRequest {
   messaging_product: 'whatsapp';
   to: string;
   type: 'text';
@@ -30,6 +36,25 @@ interface WhatsAppRequest {
     body: string;
   };
 }
+
+type TemplateParameter = { type: 'text'; text: string };
+
+type TemplateComponent =
+  | { type: 'body'; parameters: TemplateParameter[] }
+  | { type: 'button'; sub_type: 'url'; index: string; parameters: TemplateParameter[] };
+
+interface WhatsAppTemplateRequest {
+  messaging_product: 'whatsapp';
+  to: string;
+  type: 'template';
+  template: {
+    name: string;
+    language: { code: string };
+    components: TemplateComponent[];
+  };
+}
+
+type WhatsAppRequest = WhatsAppTextRequest | WhatsAppTemplateRequest;
 
 interface MetaErrorPayload {
   code?: number | string;
@@ -77,7 +102,7 @@ export function normalizeWhatsappRecipient(recipient: string): string {
   throw new Error('Invalid WhatsApp recipient');
 }
 
-export function buildWhatsAppTextRequest(recipient: string, body: string, config: WhatsAppConfig): WhatsAppRequest {
+export function buildWhatsAppTextRequest(recipient: string, body: string, config: WhatsAppConfig): WhatsAppTextRequest {
   if (!isWhatsappConfigured(config)) throw new Error('WhatsApp is not configured');
   if (!body.trim()) throw new Error('Invalid WhatsApp message');
   return {
@@ -90,22 +115,51 @@ export function buildWhatsAppTextRequest(recipient: string, body: string, config
 
 export const buildWhatsAppOtpRequest = buildWhatsAppTextRequest;
 
+export function buildWhatsAppTemplateRequest(
+  recipient: string,
+  code: string,
+  config: WhatsAppConfig,
+  template: WhatsAppOtpTemplate,
+): WhatsAppTemplateRequest {
+  if (!isWhatsappConfigured(config)) throw new Error('WhatsApp is not configured');
+  if (!template.name) throw new Error('WhatsApp OTP template is not configured');
+  const value = code.trim();
+  if (!value) throw new Error('Invalid WhatsApp template code');
+
+  const components: TemplateComponent[] = [
+    { type: 'body', parameters: [{ type: 'text', text: value }] },
+  ];
+  if (template.includeButton) {
+    components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: value }] });
+  }
+
+  return {
+    messaging_product: 'whatsapp',
+    to: normalizeWhatsappRecipient(recipient),
+    type: 'template',
+    template: {
+      name: template.name,
+      language: { code: template.language },
+      components,
+    },
+  };
+}
+
 export function whatsappEndpoint(config: WhatsAppConfig): string {
   return `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/messages`;
 }
 
-async function sendOtpWith(
+async function postRequest(
   config: WhatsAppConfig,
   fetchImpl: typeof fetch,
   clientLogger: WhatsAppLogger,
-  recipient: string,
-  body: string,
+  build: () => WhatsAppRequest,
 ): Promise<WhatsAppSendResult> {
   if (!isWhatsappConfigured(config)) return { delivered: false };
 
   let request: WhatsAppRequest;
   try {
-    request = buildWhatsAppTextRequest(recipient, body, config);
+    request = build();
   } catch {
     clientLogger.warn('Meta WhatsApp recipient or message was rejected before delivery');
     return { delivered: false };
@@ -166,7 +220,10 @@ export function createWhatsAppClient(config: WhatsAppConfig, deps: WhatsAppClien
 
   return {
     configured: () => isWhatsappConfigured(config),
-    sendOtp: (recipient: string, body: string) => sendOtpWith(config, fetchImpl, clientLogger, recipient, body),
+    sendOtp: (recipient: string, body: string) =>
+      postRequest(config, fetchImpl, clientLogger, () => buildWhatsAppTextRequest(recipient, body, config)),
+    sendTemplateOtp: (recipient: string, code: string, template: WhatsAppOtpTemplate) =>
+      postRequest(config, fetchImpl, clientLogger, () => buildWhatsAppTemplateRequest(recipient, code, config, template)),
   };
 }
 
@@ -176,6 +233,19 @@ export function whatsappConfigured(): boolean {
   return defaultWhatsAppClient.configured();
 }
 
+export function whatsappOtpTemplateFromEnv(): WhatsAppOtpTemplate | null {
+  if (!env.WHATSAPP_OTP_TEMPLATE) return null;
+  return {
+    name: env.WHATSAPP_OTP_TEMPLATE,
+    language: env.WHATSAPP_OTP_TEMPLATE_LANG || 'en_US',
+    includeButton: env.WHATSAPP_OTP_TEMPLATE_BUTTON,
+  };
+}
+
 export function sendWhatsAppOtp(recipient: string, body: string): Promise<WhatsAppSendResult> {
   return defaultWhatsAppClient.sendOtp(recipient, body);
+}
+
+export function sendWhatsAppTemplateOtp(recipient: string, code: string, template: WhatsAppOtpTemplate): Promise<WhatsAppSendResult> {
+  return defaultWhatsAppClient.sendTemplateOtp(recipient, code, template);
 }
