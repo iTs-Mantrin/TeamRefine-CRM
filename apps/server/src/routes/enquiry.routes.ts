@@ -73,9 +73,12 @@ const submitSchema = z
     preferredTime: z.string().trim().max(40).optional(),
     message: z.string().trim().max(5000).optional(),
     budgetRange: z.string().trim().max(120).optional(),
-    emailVerificationToken: z.string().min(10),
-    phoneVerificationToken: z.string().min(10),
+    emailVerificationToken: z.string().min(10).optional(),
+    phoneVerificationToken: z.string().min(10).optional(),
   });
+
+// Temporarily disabled. Set to true to require email + phone OTP verification before submission.
+const REQUIRE_VERIFICATION: boolean = false;
 
 async function resolveLink(token: string) {
   const link = await EnquiryLink.findOne({ tokenHash: hashEnquiryToken(token), deletedAt: null });
@@ -217,10 +220,21 @@ enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async 
   const email = normalizeOtpContact('email', data.email);
   const phone = normalizeOtpContact('phone', data.phone);
 
-  const [emailVerification, phoneVerification] = await Promise.all([
-    consumeVerification(String(link._id), 'email', email, data.emailVerificationToken),
-    consumeVerification(String(link._id), 'phone', phone, data.phoneVerificationToken),
-  ]);
+  let consumedVerificationIds: unknown[] = [];
+  let emailVerified = false;
+  let phoneVerified = false;
+  if (REQUIRE_VERIFICATION) {
+    if (!data.emailVerificationToken || !data.phoneVerificationToken) {
+      throw ApiError.badRequest('Email and phone verification are required');
+    }
+    const [emailVerification, phoneVerification] = await Promise.all([
+      consumeVerification(String(link._id), 'email', email, data.emailVerificationToken),
+      consumeVerification(String(link._id), 'phone', phone, data.phoneVerificationToken),
+    ]);
+    consumedVerificationIds = [emailVerification._id, phoneVerification._id];
+    emailVerified = true;
+    phoneVerified = true;
+  }
 
   const description = [
     data.message,
@@ -261,8 +275,8 @@ enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async 
     preferredDate: data.preferredDate,
     preferredTime: data.preferredTime,
     message: data.message,
-    emailVerified: true,
-    phoneVerified: true,
+    emailVerified,
+    phoneVerified,
     ip: req.ip,
     userAgent: req.headers['user-agent'],
   });
@@ -275,7 +289,7 @@ enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async 
       summary: `Enquiry received via ${link.label || 'Enquiry Link'} (${enquiryType})`,
     }),
     EnquiryVerification.updateMany(
-      { _id: { $in: [emailVerification._id, phoneVerification._id] } },
+      { _id: { $in: consumedVerificationIds } },
       { $set: { consumedAt: new Date() }, $unset: { verificationHash: '' } },
     ),
   ]);

@@ -49,6 +49,9 @@ interface SubmitResult {
   leadId: string
 }
 
+// Temporarily disabled. Set to true to re-enable email + WhatsApp OTP verification.
+const OTP_ENABLED: boolean = false
+
 export function EnquiryFormPage() {
   const { token = '' } = useParams()
   const [formOpen, setFormOpen] = useState(false)
@@ -166,7 +169,7 @@ export function EnquiryFormPage() {
   const emailVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'email'
   const phoneVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'phone'
   const enquiryTypes: EnquiryType[] = config?.enquiryTypes?.length ? config.enquiryTypes : [...ENQUIRY_TYPES]
-  const verified = Boolean(emailVerificationToken && phoneVerificationToken)
+  const verified = OTP_ENABLED ? Boolean(emailVerificationToken && phoneVerificationToken) : true
   const progress = submitted ? 100 : verified ? 75 : emailVerificationToken || phoneVerificationToken ? 50 : 25
 
   const openForm = (purpose?: string) => {
@@ -179,8 +182,8 @@ export function EnquiryFormPage() {
   const submit = () => {
     submitEnquiry.mutate({
       fullName,
-      email: emailContact,
-      phone: phoneContact,
+      email: emailContact || email,
+      phone: phoneContact || phone,
       company: company || undefined,
       enquiryType,
       serviceType: serviceType || undefined,
@@ -188,8 +191,7 @@ export function EnquiryFormPage() {
       preferredTime: preferredTime || undefined,
       message: message || undefined,
       budgetRange: budgetRange || undefined,
-      emailVerificationToken,
-      phoneVerificationToken,
+      ...(OTP_ENABLED ? { emailVerificationToken, phoneVerificationToken } : {}),
     })
   }
 
@@ -293,10 +295,12 @@ export function EnquiryFormPage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="email">Email address</Label>
-                    {config?.emailDelivery === false ? <p className="text-xs text-amber-600">Email delivery is not configured. Ask the link owner to configure Gmail or another mail provider.</p> : null}
+                    {OTP_ENABLED && config?.emailDelivery === false ? <p className="text-xs text-amber-600">Email delivery is not configured. Ask the link owner to configure Gmail or another mail provider.</p> : null}
                     <div className="flex gap-2">
                       <Input id="email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} disabled={Boolean(emailContact)} placeholder="you@example.com" />
-                      <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'email', contact: email })} disabled={!email || Boolean(emailContact) || emailSending || config?.emailDelivery === false}><Mail className="mr-2 h-4 w-4" />{emailSending ? 'Sending...' : 'Verify'}</Button>
+                      {OTP_ENABLED && (
+                        <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'email', contact: email })} disabled={!email || Boolean(emailContact) || emailSending || config?.emailDelivery === false}><Mail className="mr-2 h-4 w-4" />{emailSending ? 'Sending...' : 'Verify'}</Button>
+                      )}
                     </div>
                     {emailContact && !emailVerificationToken ? (
                       <div className="space-y-2 rounded-lg border border-emerald-500/60 bg-emerald-50 p-3 dark:bg-emerald-950/30">
@@ -318,10 +322,12 @@ export function EnquiryFormPage() {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="phone">Phone number</Label>
-                    {config?.whatsappDelivery === false ? <p className="text-xs text-amber-600">WhatsApp delivery is not configured. Ask the link owner to enable Meta Cloud API.</p> : null}
+                    {OTP_ENABLED && config?.whatsappDelivery === false ? <p className="text-xs text-amber-600">WhatsApp delivery is not configured. Ask the link owner to enable Meta Cloud API.</p> : null}
                     <div className="flex gap-2">
                       <Input id="phone" value={phone} onChange={(event) => setPhone(event.target.value)} disabled={Boolean(phoneContact)} placeholder="+91 98765 43210" />
-                      <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'phone', contact: phone })} disabled={!phone || Boolean(phoneContact) || phoneSending || config?.whatsappDelivery === false}><Phone className="mr-2 h-4 w-4" />{phoneSending ? 'Sending...' : 'Verify'}</Button>
+                      {OTP_ENABLED && (
+                        <Button type="button" variant="outline" onClick={() => sendOtp.mutate({ channel: 'phone', contact: phone })} disabled={!phone || Boolean(phoneContact) || phoneSending || config?.whatsappDelivery === false}><Phone className="mr-2 h-4 w-4" />{phoneSending ? 'Sending...' : 'Verify'}</Button>
+                      )}
                     </div>
                     {phoneContact && !phoneVerificationToken ? (
                       <div className="space-y-2 rounded-lg border border-emerald-500/60 bg-emerald-50 p-3 dark:bg-emerald-950/30">
@@ -378,8 +384,8 @@ export function EnquiryFormPage() {
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />Both email and phone are verified before submission.</p>
-                  <Button onClick={submit} disabled={!verified || !fullName || submitEnquiry.isPending} size="lg">
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />{OTP_ENABLED ? 'Both email and phone are verified before submission.' : 'We will contact you to confirm your details.'}</p>
+                  <Button onClick={submit} disabled={!verified || !fullName || !email || !phone || submitEnquiry.isPending} size="lg">
                     <Send className="mr-2 h-4 w-4" />{submitEnquiry.isPending ? 'Submitting...' : 'Submit enquiry'}
                   </Button>
                 </div>
