@@ -16,6 +16,7 @@
     "start": "npm run build:shared && npm run start -w @teamrefine/server",
     "seed": "npm run build:shared && npm run seed -w @teamrefine/server",
     "seed:clear": "npm run build:shared && npm run seed:clear -w @teamrefine/server",
+    "seed:superuser": "npm run build:shared && npm run seed:superuser -w @teamrefine/server --",
     "clean": "npm run build:shared && npm run clean -w @teamrefine/server",
     "clean:all": "npm run build:shared && npm run clean:all -w @teamrefine/server",
     "backup": "npm run build:shared && npm run backup -w @teamrefine/server --",

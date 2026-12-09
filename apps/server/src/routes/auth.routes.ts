@@ -1,4 +1,4 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -41,10 +41,12 @@ const parseDurationMs = (value: string, fallback: number): number => {
 const ACCESS_COOKIE_MAX_AGE = parseDurationMs(env.JWT_EXPIRES_IN, 8 * 60 * 60 * 1000);
 const REFRESH_COOKIE_MAX_AGE = parseDurationMs(env.JWT_REFRESH_EXPIRES_IN, 7 * 24 * 60 * 60 * 1000);
 
-const cookieBase = () => ({
+const isSecureRequest = (req: Request) => req.secure || env.NODE_ENV === 'production';
+
+const cookieBase = (secure: boolean) => ({
   httpOnly: true,
-  secure: env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
+  secure,
+  sameSite: (secure ? 'none' : 'lax') as 'none' | 'lax',
   path: '/',
 });
 
@@ -72,15 +74,17 @@ const publicUser = (user: InstanceType<typeof AdminUser>) => ({
   lastLoginAt: user.lastLoginAt,
 });
 
-const issueSession = (res: Response, user: InstanceType<typeof AdminUser>) => {
+const issueSession = (req: Request, res: Response, user: InstanceType<typeof AdminUser>) => {
+  const secure = isSecureRequest(req);
   const tokens = tokensFor(user);
-  res.cookie('accessToken', tokens.accessToken, { ...cookieBase(), maxAge: ACCESS_COOKIE_MAX_AGE });
-  res.cookie('refreshToken', tokens.refreshToken, { ...cookieBase(), maxAge: REFRESH_COOKIE_MAX_AGE });
+  res.cookie('accessToken', tokens.accessToken, { ...cookieBase(secure), maxAge: ACCESS_COOKIE_MAX_AGE });
+  res.cookie('refreshToken', tokens.refreshToken, { ...cookieBase(secure), maxAge: REFRESH_COOKIE_MAX_AGE });
 };
 
-const clearSessionCookies = (res: Response) => {
-  res.clearCookie('accessToken', cookieBase());
-  res.clearCookie('refreshToken', cookieBase());
+const clearSessionCookies = (req: Request, res: Response) => {
+  const secure = isSecureRequest(req);
+  res.clearCookie('accessToken', cookieBase(secure));
+  res.clearCookie('refreshToken', cookieBase(secure));
 };
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -193,7 +197,7 @@ authRouter.post('/login', authLimiter, validate(loginSchema), asyncHandler(async
     return;
   }
 
-  issueSession(res, user);
+  issueSession(req, res, user);
   await recordAudit({ entity: 'AdminUser', entityId: String(user._id), action: 'login', req, actorName: user.name, changes: [{ field: 'login', current: 'success' }] });
 
   ok(res, { user: publicUser(user) }, 'Login successful');
@@ -258,7 +262,7 @@ authRouter.post('/mfa/verify', authLimiter, validate(mfaTokenSchema), asyncHandl
     throw ApiError.unauthorized('Invalid or expired verification code');
   }
 
-  issueSession(res, user);
+  issueSession(req, res, user);
   await recordAudit({ entity: 'AdminUser', entityId: String(user._id), action: 'login', req, actorName: user.name, changes: [{ field: 'mfa', current: 'verified' }, { field: 'login', current: 'success' }] });
 
   ok(res, { user: publicUser(user) }, 'Login successful');
@@ -293,7 +297,7 @@ authRouter.post('/refresh', asyncHandler(async (req, res) => {
     const user = await AdminUser.findById(payload.sub);
     if (!user || !user.isActive) throw new Error('Inactive user');
     if ((payload.ver ?? 0) !== (user.sessionVersion ?? 0)) throw new Error('Stale session');
-    issueSession(res, user);
+    issueSession(req, res, user);
     ok(res, { refreshed: true }, 'Session refreshed');
   } catch {
     throw ApiError.unauthorized('Invalid or expired refresh token');
@@ -302,7 +306,7 @@ authRouter.post('/refresh', asyncHandler(async (req, res) => {
 
 authRouter.post('/logout', protect, asyncHandler(async (req, res) => {
   await AdminUser.updateOne({ _id: req.user!.id }, { $inc: { sessionVersion: 1 } });
-  clearSessionCookies(res);
+  clearSessionCookies(req, res);
   await recordAudit({ entity: 'AdminUser', entityId: req.user!.id, action: 'logout', req });
   ok(res, { loggedOut: true }, 'Logged out successfully');
 }));
@@ -391,7 +395,7 @@ authRouter.post('/reset-password', authLimiter, asyncHandler(async (req, res) =>
   user.passwordResetExpires = undefined;
   user.sessionVersion += 1;
   await user.save();
-  clearSessionCookies(res);
+  clearSessionCookies(req, res);
   await recordAudit({ entity: 'AdminUser', entityId: String(user._id), action: 'update', actorName: user.email, changes: [{ field: 'password', current: 'reset' }] });
   ok(res, { reset: true }, 'Password reset successfully');
 }));
@@ -405,7 +409,7 @@ authRouter.post('/change-password', protect, asyncHandler(async (req, res) => {
   user.passwordHash = await bcrypt.hash(next, env.BCRYPT_ROUNDS);
   user.sessionVersion += 1;
   await user.save();
-  clearSessionCookies(res);
+  clearSessionCookies(req, res);
   await recordAudit({ entity: 'AdminUser', entityId: String(user._id), action: 'update', req, changes: [{ field: 'password', current: 'changed' }] });
   ok(res, { changed: true }, 'Password changed successfully');
 }));

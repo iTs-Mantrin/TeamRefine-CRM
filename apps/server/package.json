@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "seed": "tsx src/scripts/seed.ts",
     "seed:clear": "tsx src/scripts/seed.ts --clear",
+    "seed:superuser": "tsx src/scripts/seed-superuser.ts",
     "clean": "tsx src/scripts/clean.ts",
     "clean:all": "tsx src/scripts/clean.ts --all",
     "backup": "tsx src/scripts/backup.ts",

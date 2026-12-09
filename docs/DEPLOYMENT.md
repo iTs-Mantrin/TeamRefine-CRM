@@ -76,7 +76,7 @@ Do not put API URLs containing secrets in `VITE_*` variables — everything pref
 
 ## 4. CORS and cookies
 
-The API allows `CLIENT_URL` and `PORTAL_BASE_URL`. Both must match the deployed domains exactly (scheme included). Auth uses Bearer tokens and httpOnly cookies; cookies require `Secure` in production, which the app sets automatically when `NODE_ENV=production`.
+The API allows `CLIENT_URL` and `PORTAL_BASE_URL`. Both must match the deployed domains exactly (scheme included). Auth uses Bearer tokens and httpOnly cookies; cookies require `Secure` in production, which the app sets automatically when `NODE_ENV=production`. Because the SPA and API are normally on different domains (for example Netlify + Render), the cookies are issued with `SameSite=None; Secure` in production so the browser sends them on cross-site API calls. If you instead proxy `/api` through the web host so both share one origin, the cookies still work.
 
 ## 5. First production boot
 
