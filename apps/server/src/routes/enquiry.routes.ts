@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { DEFAULT_SETTINGS, ENQUIRY_TYPES, OTP_CHANNELS } from '@teamrefine/shared';
 import { env } from '../config/env';
+import { logger } from '../config/logger';
 import { Lead } from '../models/Lead';
 import { Activity } from '../models/Activity';
 import { Setting } from '../models/Setting';
@@ -301,7 +302,9 @@ enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async 
   queueSync('Leads', lead.toObject());
   await recordAudit({ entity: 'Lead', entityId: lead.leadId, action: 'create', req, actorName: data.fullName });
   await recordAudit({ entity: 'EnquiryLink', entityId: String(link._id), action: 'portal', req, actorName: data.fullName });
-  await notifyAdmins({
+  created(res, { id: String(lead._id), leadId: lead.leadId }, 'Thank you. Your enquiry has been submitted.');
+
+  notifyAdmins({
     type: 'New Lead',
     title: 'New enquiry submitted',
     message: `${data.fullName}${data.company ? ` from ${data.company}` : ''} submitted a ${enquiryType} enquiry via ${link.label || 'an enquiry link'}.`,
@@ -309,7 +312,5 @@ enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async 
     entityId: String(lead._id),
     link: `/app/leads/${lead._id}`,
     settingKey: 'newLead',
-  });
-
-  created(res, { id: String(lead._id), leadId: lead.leadId }, 'Thank you. Your enquiry has been submitted.');
+  }).catch((error) => logger.error('Failed to dispatch enquiry notification', { error: String(error), leadId: lead.leadId }));
 }));
