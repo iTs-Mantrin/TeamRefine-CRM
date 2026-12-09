@@ -24,6 +24,7 @@ const createSchema = z.object({
   label: z.string().trim().max(120).optional(),
   description: z.string().trim().max(500).optional(),
   enquiryType: z.enum(ENQUIRY_TYPES).optional(),
+  enquiryTypes: z.array(z.enum(ENQUIRY_TYPES)).max(ENQUIRY_TYPES.length).optional(),
   expiresAt: z.coerce.date().optional(),
 });
 
@@ -31,6 +32,7 @@ const updateSchema = z.object({
   label: z.string().trim().max(120).optional(),
   description: z.string().trim().max(500).nullable().optional(),
   enquiryType: z.enum(ENQUIRY_TYPES).nullable().optional(),
+  enquiryTypes: z.array(z.enum(ENQUIRY_TYPES)).max(ENQUIRY_TYPES.length).nullable().optional(),
   isActive: z.boolean().optional(),
   expiresAt: z.coerce.date().nullable().optional(),
 });
@@ -50,6 +52,7 @@ enquiryLinksRouter.post('/', authorize('leads.write'), validate(createSchema), a
     label: req.body.label,
     description: req.body.description,
     enquiryType: req.body.enquiryType,
+    enquiryTypes: req.body.enquiryTypes ?? [],
     expiresAt: req.body.expiresAt,
     createdBy: req.user?.id,
   });
@@ -73,6 +76,7 @@ enquiryLinksRouter.put('/:id', authorize('leads.write'), validate(updateSchema),
   if ('label' in req.body) link.label = req.body.label;
   if ('description' in req.body) link.description = req.body.description ?? undefined;
   if ('enquiryType' in req.body) link.enquiryType = req.body.enquiryType ?? undefined;
+  if ('enquiryTypes' in req.body) link.enquiryTypes = req.body.enquiryTypes ?? [];
   if ('isActive' in req.body) {
     link.isActive = req.body.isActive ?? true;
     if (link.isActive) link.revokedAt = undefined;

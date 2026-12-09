@@ -26,7 +26,7 @@ import {
 
 const fields: FieldDef[] = [
   { name: 'label', label: 'Link title', placeholder: 'e.g. Website enquiry form', helper: 'Shown to visitors on the public form.' },
-  { name: 'enquiryType', label: 'Purpose', type: 'select', options: ENQUIRY_TYPES, required: true },
+  { name: 'enquiryTypes', label: 'Purposes', type: 'multiselect', options: ENQUIRY_TYPES, required: true, full: true, helper: 'Visitors choose one of these on the public form. Select one or more.' },
   { name: 'description', label: 'Public description', type: 'textarea', helper: 'Shown below the form title.', full: true },
   { name: 'expiresAt', label: 'Expiry date (optional)', type: 'date' },
 ]
@@ -99,7 +99,7 @@ export function EnquiryLinksPage() {
           <Link2 className="h-4 w-4 text-muted-foreground" />
           <div>
             <p className="text-sm font-medium">{row.label || 'Untitled link'}</p>
-            <p className="text-[11px] text-muted-foreground">{row.enquiryType || 'General enquiry'}</p>
+            <p className="text-[11px] text-muted-foreground">{row.enquiryType || (row.enquiryTypes?.length ? row.enquiryTypes.join(', ') : 'General enquiry')}</p>
             <p className="font-mono text-[11px] text-muted-foreground">/{String(row.id ?? '').slice(0, 8)}</p>
           </div>
         </div>
@@ -203,7 +203,7 @@ export function EnquiryLinksPage() {
           await createLink.mutateAsync({
             label: values.label || undefined,
             description: values.description || undefined,
-            enquiryType: values.enquiryType || undefined,
+            enquiryTypes: Array.isArray(values.enquiryTypes) ? values.enquiryTypes : [],
             expiresAt: values.expiresAt || undefined,
           })
         }}
@@ -217,7 +217,7 @@ export function EnquiryLinksPage() {
         initial={{
           label: editing?.label ?? '',
           description: editing?.description ?? '',
-          enquiryType: editing?.enquiryType ?? ENQUIRY_TYPES[0],
+          enquiryTypes: editing?.enquiryTypes?.length ? editing.enquiryTypes : editing?.enquiryType ? [editing.enquiryType] : [],
           expiresAt: editing?.expiresAt ? new Date(editing.expiresAt).toISOString().slice(0, 10) : '',
         }}
         loading={updateLink.isPending}
@@ -226,7 +226,8 @@ export function EnquiryLinksPage() {
             id: editing?.id,
             label: values.label || undefined,
             description: values.description || null,
-            enquiryType: values.enquiryType || null,
+            enquiryType: null,
+            enquiryTypes: Array.isArray(values.enquiryTypes) ? values.enquiryTypes : [],
             expiresAt: values.expiresAt || null,
           })
         }}
@@ -274,7 +275,7 @@ export function EnquiryLinksPage() {
           <DialogHeader>
             <DialogTitle>Submissions for {submissionsFor?.label || 'this link'}</DialogTitle>
             <DialogDescription>
-              {submissionsFor?.description || `${submissionsFor?.enquiryType || 'Enquiry'} form submissions. Each submission is also available as a lead in your Leads dashboard.`}
+              {submissionsFor?.description || `${submissionsFor?.enquiryType || submissionsFor?.enquiryTypes?.join(', ') || 'Enquiry'} form submissions. Each submission is also available as a lead in your Leads dashboard.`}
             </DialogDescription>
           </DialogHeader>
           {submissionsQuery.isLoading ? (

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,7 +22,7 @@ import { EntityPicker } from '@/components/shared/entity-picker'
 export interface FieldDef {
   name: string
   label: string
-  type?: 'text' | 'email' | 'number' | 'date' | 'datetime-local' | 'textarea' | 'select' | 'boolean' | 'tags' | 'password' | 'url' | 'entity'
+  type?: 'text' | 'email' | 'number' | 'date' | 'datetime-local' | 'textarea' | 'select' | 'multiselect' | 'boolean' | 'tags' | 'password' | 'url' | 'entity'
   options?: readonly string[] | { label: string; value: string }[]
   placeholder?: string
   required?: boolean
@@ -88,6 +89,8 @@ export function EntityDialog({
               .split(',')
               .map((item) => item.trim())
               .filter(Boolean)
+      } else if (field.type === 'multiselect') {
+        payload[field.name] = Array.isArray(raw) ? raw : []
       } else if (raw !== undefined) {
         payload[field.name] = raw
       }
@@ -106,7 +109,7 @@ export function EntityDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((field) => {
               const value = values[field.name]
-              const isFull = field.full || field.type === 'textarea' || field.type === 'tags'
+              const isFull = field.full || field.type === 'textarea' || field.type === 'tags' || field.type === 'multiselect'
               return (
                 <div key={field.name} className={cn('space-y-1.5', isFull && 'sm:col-span-2')}>
                   {field.type === 'boolean' ? (
@@ -124,7 +127,29 @@ export function EntityDialog({
                       <Label htmlFor={field.name}>
                         {field.label}{field.required && <span className="ml-0.5 text-destructive">*</span>}
                       </Label>
-                      {field.type === 'entity' && field.entityEndpoint ? (
+                      {field.type === 'multiselect' ? (
+                        <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
+                          {optionList(field.options).map((option) => {
+                            const selected = Array.isArray(value) && (value as string[]).includes(option.value)
+                            return (
+                              <label key={option.value} className="flex items-center gap-2 text-sm">
+                                <Checkbox
+                                  checked={selected}
+                                  disabled={field.disabled}
+                                  onCheckedChange={(checked) => {
+                                    const current = Array.isArray(value) ? [...(value as string[])] : []
+                                    const next = checked
+                                      ? Array.from(new Set([...current, option.value]))
+                                      : current.filter((item) => item !== option.value)
+                                    setValue(field.name, next)
+                                  }}
+                                />
+                                <span>{option.label}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      ) : field.type === 'entity' && field.entityEndpoint ? (
                         <EntityPicker
                           endpoint={field.entityEndpoint}
                           value={value == null ? null : String(value)}

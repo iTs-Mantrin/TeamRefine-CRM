@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { ENQUIRY_TYPES } from '@/types'
+import { ENQUIRY_TYPES, type EnquiryType } from '@/types'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  AlertCircle, CheckCircle2, Mail, Moon, Phone, Send, ShieldCheck, Sun,
+  AlertCircle, CheckCircle2, Mail, Phone, Send, ShieldCheck,
 } from 'lucide-react'
 import { api, getErrorMessage } from '@/lib/api'
-import { useTheme } from '@/context/ThemeContext'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { EnquiryLanding } from './EnquiryLanding'
 
 type OtpChannel = 'email' | 'phone'
 
 interface EnquiryConfig {
   label?: string
   description?: string
-  enquiryType?: string
+  enquiryType?: EnquiryType
   companyName?: string
-  enquiryTypes?: string[]
+  enquiryTypes?: EnquiryType[]
   otpTtlMinutes?: number
   emailDelivery?: boolean
   whatsappDelivery?: boolean
@@ -50,7 +51,7 @@ interface SubmitResult {
 
 export function EnquiryFormPage() {
   const { token = '' } = useParams()
-  const { resolvedTheme, toggleTheme } = useTheme()
+  const [formOpen, setFormOpen] = useState(false)
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -92,9 +93,15 @@ export function EnquiryFormPage() {
   })
 
   useEffect(() => {
-    const type = configQuery.data?.enquiryType
-    if (type && ENQUIRY_TYPES.includes(type as (typeof ENQUIRY_TYPES)[number])) setEnquiryType(type)
-  }, [configQuery.data?.enquiryType])
+    const data = configQuery.data
+    if (!data) return
+    if (data.enquiryType && ENQUIRY_TYPES.includes(data.enquiryType)) {
+      setEnquiryType(data.enquiryType)
+      return
+    }
+    const allowed: EnquiryType[] = data.enquiryTypes?.length ? data.enquiryTypes : [...ENQUIRY_TYPES]
+    setEnquiryType((current) => (allowed.includes(current as EnquiryType) ? current : allowed[0]))
+  }, [configQuery.data])
 
   const sendOtp = useMutation({
     mutationFn: ({ channel, contact }: { channel: OtpChannel; contact: string }) =>
@@ -158,9 +165,16 @@ export function EnquiryFormPage() {
   const phoneSending = sendOtp.isPending && sendOtp.variables?.channel === 'phone'
   const emailVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'email'
   const phoneVerifying = verifyOtp.isPending && verifyOtp.variables?.channel === 'phone'
-  const enquiryTypes = config?.enquiryTypes?.length ? config.enquiryTypes : [...ENQUIRY_TYPES]
+  const enquiryTypes: EnquiryType[] = config?.enquiryTypes?.length ? config.enquiryTypes : [...ENQUIRY_TYPES]
   const verified = Boolean(emailVerificationToken && phoneVerificationToken)
   const progress = submitted ? 100 : verified ? 75 : emailVerificationToken || phoneVerificationToken ? 50 : 25
+
+  const openForm = (purpose?: string) => {
+    if (purpose && !config?.enquiryType && enquiryTypes.includes(purpose as EnquiryType)) {
+      setEnquiryType(purpose)
+    }
+    setFormOpen(true)
+  }
 
   const submit = () => {
     submitEnquiry.mutate({
@@ -181,63 +195,102 @@ export function EnquiryFormPage() {
 
   if (configQuery.isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-        <Card className="w-full max-w-xl"><CardContent className="space-y-3 p-8"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /></CardContent></Card>
+      <main className="flex min-h-screen items-center justify-center bg-background p-4">
+        <div className="w-full max-w-xl space-y-5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-primary to-indigo-500 text-white">
+              <Send className="h-5 w-5" />
+            </span>
+            <div className="space-y-1.5">
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="h-3 w-24" />
+            </div>
+          </div>
+          <Card>
+            <CardContent className="space-y-3 p-8">
+              <Skeleton className="h-8 w-2/3" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-10 w-40" />
+            </CardContent>
+          </Card>
+        </div>
       </main>
     )
   }
 
   if (configQuery.isError || !config) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-        <Card className="w-full max-w-xl">
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-white to-blue-50 p-4 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
+        <Card className="w-full max-w-xl border-dashed">
           <CardHeader className="text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive"><AlertCircle className="h-6 w-6" /></div>
-            <CardTitle>Enquiry link unavailable</CardTitle>
-            <CardDescription>{getErrorMessage(configQuery.error)}</CardDescription>
+            <div className="mx-auto mb-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+              <AlertCircle className="h-7 w-7" />
+            </div>
+            <CardTitle className="text-xl">This enquiry link isn’t available</CardTitle>
+            <CardDescription className="mx-auto max-w-sm">
+              {getErrorMessage(configQuery.error)} If you believe this is a mistake, please contact the team that shared the link with you.
+            </CardDescription>
           </CardHeader>
+          <CardContent className="text-center">
+            <p className="text-xs text-muted-foreground">TeamRefine Solutions</p>
+          </CardContent>
         </Card>
       </main>
     )
   }
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50 px-4 py-8 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
-      <div className="mx-auto w-full max-w-3xl space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Send className="h-5 w-5" /></div>
-            <div>
-              <p className="text-sm font-semibold">{config.companyName || 'TeamRefine Solutions'}</p>
-              <p className="text-xs text-muted-foreground">{config.label || 'Project enquiry'}</p>
-            </div>
-          </div>
-          <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
-            {resolvedTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </Button>
-        </div>
+    <>
+      <EnquiryLanding config={config} onStart={openForm} />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{config.enquiryType || 'Tell us about your requirement'}</CardTitle>
-            <CardDescription>{config.description || 'We will review your enquiry and get back to you shortly.'}</CardDescription>
-            <Progress value={progress} className="mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-6">
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-3xl overflow-y-auto p-0">
+          <div className="space-y-5 p-6">
+            <DialogHeader className="pr-8">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+                  <Send className="h-5 w-5" />
+                </span>
+                <div>
+                  <DialogTitle>{config.enquiryType || config.label || 'Tell us about your requirement'}</DialogTitle>
+                  <DialogDescription>
+                    {config.description || 'We will review your enquiry and get back to you shortly.'}
+                  </DialogDescription>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <Progress value={progress} />
+
             {submitted ? (
-              <div className="space-y-4 py-6 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="space-y-4 py-4 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+                  <CheckCircle2 className="h-7 w-7" />
+                </div>
                 <div>
                   <h2 className="text-lg font-semibold">Enquiry submitted</h2>
                   <p className="text-sm text-muted-foreground">Reference: {submitted.leadId}</p>
                 </div>
-                <p className="mx-auto max-w-md text-sm text-muted-foreground">Thank you for contacting {config.companyName || 'TeamRefine Solutions'}. Our team has received your enquiry.</p>
+                <p className="mx-auto max-w-md text-sm text-muted-foreground">
+                  Thank you for contacting {config.companyName || 'TeamRefine Solutions'}. Our team has received your enquiry.
+                </p>
+                <Button onClick={() => setFormOpen(false)} className="mt-2">
+                  Done
+                </Button>
               </div>
             ) : (
-              <>
+              <div className="space-y-6">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2"><Label htmlFor="fullName">Full name</Label><Input id="fullName" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name" /></div>
-                  <div className="space-y-2"><Label htmlFor="company">Company (optional)</Label><Input id="company" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Company name" /></div>
+                  <div className="space-y-2">
+                    <Label htmlFor="fullName">Full name</Label>
+                    <Input id="fullName" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Your name" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="company">Company (optional)</Label>
+                    <Input id="company" value={company} onChange={(event) => setCompany(event.target.value)} placeholder="Company name" />
+                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="email">Email address</Label>
                     {config?.emailDelivery === false ? <p className="text-xs text-amber-600">Email delivery is not configured. Ask the link owner to configure Gmail or another mail provider.</p> : null}
@@ -302,11 +355,26 @@ export function EnquiryFormPage() {
                       </Select>
                     )}
                   </div>
-                  <div className="space-y-2"><Label htmlFor="serviceType">Service of interest (optional)</Label><Input id="serviceType" value={serviceType} onChange={(event) => setServiceType(event.target.value)} placeholder="e.g. Web development" /></div>
-                  <div className="space-y-2"><Label htmlFor="preferredDate">Preferred date (optional)</Label><Input id="preferredDate" type="date" value={preferredDate} onChange={(event) => setPreferredDate(event.target.value)} /></div>
-                  <div className="space-y-2"><Label htmlFor="preferredTime">Preferred time (optional)</Label><Input id="preferredTime" type="time" value={preferredTime} onChange={(event) => setPreferredTime(event.target.value)} /></div>
-                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="budgetRange">Budget range (optional)</Label><Input id="budgetRange" value={budgetRange} onChange={(event) => setBudgetRange(event.target.value)} placeholder="e.g. ₹1,00,000 – ₹2,00,000" /></div>
-                  <div className="space-y-2 sm:col-span-2"><Label htmlFor="message">Message (optional)</Label><Textarea id="message" value={message} onChange={(event) => setMessage(event.target.value)} rows={4} placeholder="Tell us a little more about your project" /></div>
+                  <div className="space-y-2">
+                    <Label htmlFor="serviceType">Service of interest (optional)</Label>
+                    <Input id="serviceType" value={serviceType} onChange={(event) => setServiceType(event.target.value)} placeholder="e.g. Web development" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="preferredDate">Preferred date (optional)</Label>
+                    <Input id="preferredDate" type="date" value={preferredDate} onChange={(event) => setPreferredDate(event.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="preferredTime">Preferred time (optional)</Label>
+                    <Input id="preferredTime" type="time" value={preferredTime} onChange={(event) => setPreferredTime(event.target.value)} />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="budgetRange">Budget range (optional)</Label>
+                    <Input id="budgetRange" value={budgetRange} onChange={(event) => setBudgetRange(event.target.value)} placeholder="e.g. ₹1,00,000 – ₹2,00,000" />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="message">Message (optional)</Label>
+                    <Textarea id="message" value={message} onChange={(event) => setMessage(event.target.value)} rows={4} placeholder="Tell us a little more about your project" />
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -315,11 +383,11 @@ export function EnquiryFormPage() {
                     <Send className="mr-2 h-4 w-4" />{submitEnquiry.isPending ? 'Submitting...' : 'Submit enquiry'}
                   </Button>
                 </div>
-              </>
+              </div>
             )}
-          </CardContent>
-        </Card>
-      </div>
-    </main>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

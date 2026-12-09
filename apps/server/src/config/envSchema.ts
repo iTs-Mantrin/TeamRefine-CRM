@@ -33,9 +33,9 @@ export const envSchema = z
     SMTP_PASSWORD: z.string().optional().default(''),
     EMAIL_FROM: z.string().default('TeamRefine CRM <no-reply@teamrefinesolutions.com>'),
     RESEND_API_KEY: z.string().optional().default(''),
-    PORTAL_BASE_URL: z.string().default('http://localhost:5173/portal'),
+    PORTAL_BASE_URL: z.string().optional(),
     PORTAL_TOKEN_BYTES: z.coerce.number().default(32),
-    ENQUIRY_BASE_URL: z.string().default('http://localhost:5173/enquiry'),
+    ENQUIRY_BASE_URL: z.string().optional(),
     OTP_LENGTH: z.coerce.number().int().min(4).max(8).default(6),
     OTP_TTL_MINUTES: z.coerce.number().int().positive().default(10),
     OTP_VERIFICATION_TTL_MINUTES: z.coerce.number().int().positive().default(30),
@@ -77,4 +77,12 @@ export const envSchema = z
     for (const key of ['OTP_HMAC_KEY', 'WEBHOOK_ENCRYPTION_KEY', 'MONITORING_TOKEN'] as const) {
       if (!value[key].trim()) addIssue(key, `${key} is required in production`);
     }
+  })
+  .transform((value) => {
+    const clientUrl = value.CLIENT_URL.replace(/\/+$/, '');
+    return {
+      ...value,
+      PORTAL_BASE_URL: (value.PORTAL_BASE_URL || `${clientUrl}/portal`).replace(/\/+$/, ''),
+      ENQUIRY_BASE_URL: (value.ENQUIRY_BASE_URL || `${clientUrl}/enquiry`).replace(/\/+$/, ''),
+    };
   });

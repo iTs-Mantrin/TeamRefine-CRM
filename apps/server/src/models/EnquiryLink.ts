@@ -9,6 +9,7 @@ export interface IEnquiryLink extends Document {
   label?: string;
   description?: string;
   enquiryType?: string;
+  enquiryTypes: string[];
   isActive: boolean;
   expiresAt?: Date;
   revokedAt?: Date;
@@ -26,6 +27,7 @@ const enquiryLinkSchema = new Schema<IEnquiryLink>(
     label: { type: String, trim: true },
     description: { type: String, trim: true },
     enquiryType: { type: String, enum: ENQUIRY_TYPES, index: true },
+    enquiryTypes: { type: [String], enum: ENQUIRY_TYPES, default: [] },
     isActive: { type: Boolean, default: true, index: true },
     expiresAt: { type: Date, index: true },
     revokedAt: Date,

@@ -104,7 +104,7 @@ enquiryRouter.get('/:token', asyncHandler(async (req, res) => {
     description: link.description,
     enquiryType: link.enquiryType,
     companyName: setting?.companyName || 'TeamRefine Solutions',
-    enquiryTypes: ENQUIRY_TYPES,
+    enquiryTypes: link.enquiryTypes?.length ? link.enquiryTypes : ENQUIRY_TYPES,
     otpTtlMinutes: env.OTP_TTL_MINUTES,
     emailDelivery: emailConfigured(),
     whatsappDelivery: whatsappConfigured(),
@@ -205,6 +205,14 @@ async function consumeVerification(linkId: string, channel: 'email' | 'phone', c
 enquiryRouter.post('/:token/submit', validate(submitSchema), asyncHandler(async (req, res) => {
   const link = await resolveLink(req.params.token);
   const data = req.body as z.infer<typeof submitSchema>;
+  const allowedTypes: string[] = link.enquiryType
+    ? [link.enquiryType]
+    : link.enquiryTypes?.length
+      ? link.enquiryTypes
+      : [...ENQUIRY_TYPES];
+  if (!allowedTypes.includes(data.enquiryType)) {
+    throw ApiError.badRequest('The selected enquiry type is not available for this link');
+  }
   const enquiryType = link.enquiryType || data.enquiryType;
   const email = normalizeOtpContact('email', data.email);
   const phone = normalizeOtpContact('phone', data.phone);

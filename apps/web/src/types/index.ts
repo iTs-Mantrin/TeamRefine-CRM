@@ -181,6 +181,7 @@ export interface EnquiryLink {
   label?: string
   description?: string
   enquiryType?: EnquiryType
+  enquiryTypes?: EnquiryType[]
   token?: string
   url?: string
   isActive?: boolean
