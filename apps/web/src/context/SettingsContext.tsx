@@ -6,7 +6,7 @@ import type { Settings } from '@/types'
 
 export const DEFAULT_SETTINGS: Settings = {
   companyName: 'TeamRefine Solutions',
-  notificationEmail: 'manish.kumar@modifyly.in',
+  notificationEmail: 'manishkumar.sgtu2025@gmail.com',
   email: '',
   phone: '',
   whatsapp: '',

@@ -329,7 +329,7 @@ export const SHEET_NAMES = [
 
 export const DEFAULT_SETTINGS = {
   companyName: 'TeamRefine Solutions',
-  notificationEmail: 'manish.kumar@modifyly.in',
+  notificationEmail: 'manishkumar.sgtu2025@gmail.com',
   currency: 'INR',
   currencySymbol: '₹',
   timezone: 'Asia/Kolkata',
